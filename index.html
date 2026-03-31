@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Play & Earn - Ludo</title>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <style>
+        :root {
+            /* Screenshot Colors */
+            --bg-main: #1d629a;
+            --header-dark: #240b36;
+            --text-yellow: #ffdf00;
+            --badge-orange: #ff8c00;
+            
+            /* Game Colors */
+            --l-red: #ff4757;
+            --l-blue: #1e90ff;
+            --l-green: #2ed573;
+            --l-yellow: #ffa502;
+            --lose-red: #e74c3c;
+        }
+
+        body {
+            margin: 0; padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-main);
+            color: white; height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+        }
+
+        /* --- Header --- */
+        header {
+            background-color: var(--header-dark); padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3); z-index: 10;
+        }
+
+        .game-title { font-size: 1.3rem; font-weight: 900; color: var(--text-yellow); letter-spacing: 0.5px; }
+        .header-right { display: flex; align-items: center; gap: 15px; }
+
+        .wallet-display { color: var(--text-yellow); font-weight: bold; font-size: 1.1rem; }
+
+        .profile-icon {
+            width: 35px; height: 35px; background: transparent; color: #1e90ff;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; font-size: 1.8rem; 
+        }
+
+        /* --- Lobby Screen --- */
+        #lobby {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+
+        .promo-card {
+            background: #f0f4f8; padding: 40px 25px; border-radius: 30px;
+            width: 100%; max-width: 350px; text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .promo-card h1 {
+            margin: 0; font-size: 2.8rem; font-weight: 900; line-height: 1.2;
+            background: linear-gradient(to right, #4facfe, #00f2fe, #43e97b, #f8a5c2, #f6d365, #fda085);
+            -webkit-background-clip: text; color: transparent;
+            text-transform: uppercase; letter-spacing: 2px;
+        }
+
+        .promo-card h2 {
+            margin: 0; font-size: 3rem; font-weight: 900;
+            background: linear-gradient(to right, #7f00ff, #00d2ff, #3a7bd5, #00d2ff, #f6d365);
+            -webkit-background-clip: text; color: transparent; letter-spacing: 2px;
+        }
+
+        .reward-badge {
+            background: var(--badge-orange); color: white; padding: 8px 20px;
+            border-radius: 25px; font-weight: bold; font-size: 1rem;
+            margin: 20px auto; display: inline-block; box-shadow: 0 4px 10px rgba(255, 140, 0, 0.4);
+        }
+
+        .btn-3d {
+            width: 100%; padding: 18px; border-radius: 15px; border: none;
+            color: white; font-weight: 900; font-size: 1.1rem; cursor: pointer;
+            margin-bottom: 15px; transition: 0.1s;
+        }
+
+        .btn-red {
+            background: linear-gradient(to bottom, #ff4b4b, #d63031);
+            box-shadow: 0 6px 0 #b33939, 0 10px 15px rgba(0,0,0,0.2);
+        }
+        .btn-red:active { transform: translateY(6px); box-shadow: 0 0 0 #b33939; }
+
+        .btn-green {
+            background: linear-gradient(to bottom, #2ed573, #27ae60);
+            box-shadow: 0 6px 0 #21904d, 0 10px 15px rgba(0,0,0,0.2);
+        }
+        .btn-green:active { transform: translateY(6px); box-shadow: 0 0 0 #21904d; }
+
+        /* --- Game Board (Ludo) --- */
+        #game-screen { display: none; flex: 1; flex-direction: column; }
+        .board-container { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+        
+        .ludo-board {
+            width: 90vw; max-width: 400px; height: 90vw; max-height: 400px;
+            background: rgba(0,0,0,0.2); border-radius: 20px; position: relative;
+            border: 2px solid rgba(255,255,255,0.1); box-shadow: inset 0 0 30px rgba(0,0,0,0.5);
+        }
+
+        .corner {
+            position: absolute; width: 40%; height: 40%; border-radius: 15px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            transition: 0.3s; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 3px solid rgba(255,255,255,0.2);
+        }
+
+        .corner.winner { transform: scale(1.1); box-shadow: 0 0 30px var(--text-yellow); border-color: var(--text-yellow); z-index: 5; }
+
+        .c-tl { top: 5%; left: 5%; background: var(--l-red); }
+        .c-tr { top: 5%; right: 5%; background: var(--l-blue); }
+        .c-bl { bottom: 5%; left: 5%; background: var(--l-green); }
+        .c-br { bottom: 5%; right: 5%; background: var(--l-yellow); color: black;} /* User Corner */
+
+        .avatar {
+            width: 45px; height: 45px; border-radius: 50%; background: white; color: black; 
+            display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 1.4rem; 
+            margin-bottom: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+        }
+
+        .name { font-weight: bold; font-size: 0.95rem; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); }
+        .c-br .name { text-shadow: none; }
+
+        .pick-badge {
+            margin-top: 5px; background: rgba(0,0,0,0.6); padding: 4px 12px;
+            border-radius: 12px; font-size: 0.85rem; color: white; font-weight: bold;
+        }
+        .c-br .pick-badge { background: rgba(255,255,255,0.8); color: black; border: 1px solid black;}
+
+        #result-box {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 28%; height: 28%; background: #2c2c2e; border: 3px solid #555;
+            border-radius: 15px; display: flex; align-items: center; justify-content: center;
+            font-size: 3.5rem; font-weight: 900; color: white; box-shadow: 0 10px 20px rgba(0,0,0,0.5); z-index: 10;
+        }
+        .rolling { animation: shake 0.1s infinite; color: var(--text-yellow) !important;}
+        @keyframes shake {
+            0% { transform: translate(-50%, -50%) translate(2px, 1px) rotate(0deg); }
+            50% { transform: translate(-50%, -50%) translate(-1px, -2px) rotate(-1deg); }
+            100% { transform: translate(-50%, -50%) translate(1px, 2px) rotate(1deg); }
+        }
+
+        /* --- Betting Controls --- */
+        .bottom-panel {
+            background: var(--header-dark); padding: 20px; border-radius: 30px 30px 0 0; 
+            display: flex; flex-direction: column; align-items: center; gap: 12px;
+        }
+        #status-msg { font-weight: bold; font-size: 1.1rem; min-height: 25px; text-align: center; color: #ddd;}
+        .number-grid { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        .num-btn {
+            width: 48px; height: 48px; background: #333; border: 1px solid #666;
+            color: white; border-radius: 12px; font-weight: bold; font-size: 1.2rem; 
+            cursor: pointer; box-shadow: 0 4px 0 #111; transition: 0.1s;
+        }
+        .num-btn:active { transform: translateY(4px); box-shadow: none; }
+        .num-btn.active { background: var(--text-yellow); color: black; transform: translateY(0); box-shadow: 0 0 15px var(--text-yellow); }
+
+        .input-group { display: flex; gap: 15px; align-items: center; width: 100%; justify-content: center;}
+        input[type="number"] { background: #1a1a1a; border: 1px solid #555; color: white; padding: 14px; border-radius: 12px; width: 110px; text-align: center; font-size: 1.1rem; font-weight: bold;}
+        .roll-btn { background: var(--lose-red); color: white; border: none; padding: 14px 45px; border-radius: 12px; font-weight: 900; font-size: 1.2rem; cursor: pointer; box-shadow: 0 6px 0 #b33939; transition: 0.1s;}
+        .roll-btn:active { transform: translateY(6px); box-shadow: none; }
+        .roll-btn:disabled { background: #555; box-shadow: none; cursor: not-allowed; color: #999;}
+
+        /* Auth Modal */
+        #auth-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 100; }
+        .modal-content { background: white; color: black; padding: 30px; border-radius: 20px; width: 320px; position: relative;}
+        .modal-content h3 { margin-top: 0; text-align: center;}
+        .modal-content input { width: 100%; padding: 14px; margin: 10px 0; box-sizing: border-box; border: 1px solid #ccc; border-radius: 10px;}
+        #btn-auth-submit { background: #2ecc71; color: white; width: 100%; padding: 14px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; margin-top: 15px;}
+        #logout-btn { background: var(--lose-red); color: white; border: none; padding: 14px; border-radius: 10px; width: 100%; margin-top: 15px; cursor: pointer; font-weight: bold;}
+        .close-btn { position: absolute; top: 15px; right: 20px; border: none; background: none; font-size: 1.8rem; cursor: pointer; color: #888; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="game-title">Play & Earn</div>
+        <div class="header-right">
+            <div class="wallet-display">Wallet: PKR <span id="balance">0</span></div>
+            <div class="profile-icon" id="profile-btn">👤</div>
+        </div>
+    </header>
+
+    <div id="lobby">
+        <div class="promo-card">
+            <h1>PLAY & WIN</h1>
+            <h2>1000PKR</h2>
+            <div class="reward-badge">★ Earn PKR by Beating AI ★</div>
+            
+            <button class="btn-3d btn-red" id="btn-start-game">🤖 PLAY VS CPU (BET PKR 75)</button>
+            <button class="btn-3d btn-green" id="btn-practice">👥 PRACTICE / PASS & PLAY</button>
+        </div>
+    </div>
+
+    <div id="game-screen">
+        <div class="board-container">
+            <div class="ludo-board">
+                <div class="corner c-tl" id="cpu1">
+                    <div class="avatar" id="c1-av">A</div><div class="name" id="c1-nm">Ayesha</div>
+                    <div class="pick-badge" id="cpu1-pick">Wait..</div>
+                </div>
+                <div class="corner c-tr" id="cpu2">
+                    <div class="avatar" id="c2-av">N</div><div class="name" id="c2-nm">Nazim</div>
+                    <div class="pick-badge" id="cpu2-pick">Wait..</div>
+                </div>
+                <div class="corner c-bl" id="cpu3">
+                    <div class="avatar" id="c3-av">F</div><div class="name" id="c3-nm">Fatima</div>
+                    <div class="pick-badge" id="cpu3-pick">Wait..</div>
+                </div>
+                <div class="corner c-br" id="user-corner">
+                    <div class="avatar" id="u-av">U</div><div class="name" id="u-nm">You</div>
+                    <div class="pick-badge" id="user-pick">Pick Below</div>
+                </div>
+                <div id="result-box">?</div>
+            </div>
+        </div>
+
+        <div class="bottom-panel">
+            <div id="status-msg">Select your lucky number!</div>
+            <div class="number-grid" id="number-grid"></div>
+            <div class="input-group">
+                <input type="number" id="bet-amount" value="75" min="10" readonly>
+                <button class="roll-btn" id="roll-button">START</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Auth Modal -->
+    <div id="auth-modal">
+        <div class="modal-content">
+            <button class="close-btn" id="close-modal-btn">&times;</button>
+            <div id="auth-form">
+                <h3>Login / Register</h3>
+                <input type="email" id="auth-email" placeholder="Email Address">
+                <input type="password" id="auth-password" placeholder="Password (min 6 chars)">
+                <button id="btn-auth-submit">Proceed</button>
+            </div>
+            <div id="profile-info" style="display: none;">
+                <h3>Your Profile</h3>
+                <p id="user-email-info" style="color: #666; text-align: center; font-weight: bold;"></p>
+                <button id="logout-btn">Logout</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Link to external JS file (type="module" is necessary for Firebase imports) -->
+    <script type="module" src="script.js"></script>
+</body>
+</html>
